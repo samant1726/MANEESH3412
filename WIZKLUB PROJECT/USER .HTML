@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartPark Pro | User Portal</title>
+    <style>
+        :root {
+            --bg: #0f172a; --card: #1e293b; --accent: #38bdf8;
+            --success: #10b981; --danger: #ef4444; --text: #f8fafc;
+            --text-dim: #94a3b8; --border: #334155; --input-bg: #0f172a;
+        }
+        body { margin: 0; font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); }
+        .container { max-width: 1000px; margin: 0 auto; padding: 20px; }
+        .card { background: var(--card); padding: 24px; border-radius: 16px; border: 1px solid var(--border); margin-bottom: 20px; }
+        .hidden { display: none !important; }
+        input, select { width: 100%; padding: 12px; margin: 8px 0; border-radius: 8px; border: 1px solid var(--border); background: var(--input-bg); color: var(--text); box-sizing: border-box; }
+        button { width: 100%; padding: 12px; margin: 8px 0; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; transition: 0.2s; }
+        .btn-primary { background: var(--accent); color: #0f172a; }
+        .btn-success { background: var(--success); color: white; }
+        .btn-danger { background: var(--danger); color: white; }
+        .slot-map { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 12px; }
+        .slot { padding: 15px; border-radius: 12px; border: 2px solid var(--border); text-align: center; font-size: 0.8rem; background: rgba(255,255,255,0.02); }
+        .slot.free { border-color: var(--success); color: var(--success); }
+        .slot.occupied { border-color: var(--danger); color: var(--danger); }
+        .slot.mine { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 10px var(--accent); background: rgba(56, 189, 248, 0.1); }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div id="authSection" class="card" style="max-width: 400px; margin: 60px auto;">
+        <h1 style="text-align: center; color: var(--accent);">User Login</h1>
+        <div id="loginView">
+            <input id="loginEmail" type="email" placeholder="Email">
+            <input id="loginPass" type="password" placeholder="Password">
+            <button class="btn-primary" onclick="handleLogin()">Login</button>
+            <p style="text-align:center;">New? <a href="#" onclick="toggleAuth(true)" style="color:var(--accent)">Register</a></p>
+        </div>
+        <div id="registerView" class="hidden">
+            <input id="regName" placeholder="Full Name">
+            <input id="regEmail" type="email" placeholder="Email">
+            <input id="regPass" type="password" placeholder="Password">
+            <button class="btn-success" onclick="handleRegister()">Register</button>
+            <p style="text-align:center;"><a href="#" onclick="toggleAuth(false)" style="color:var(--accent)">Back to Login</a></p>
+        </div>
+    </div>
+
+    <div id="dashboard" class="hidden">
+        <header style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <h2 id="welcomeText">Welcome</h2>
+            <button class="btn-danger" style="width:auto;" onclick="location.reload()">Logout</button>
+        </header>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px;">
+            <aside>
+                <div id="parkForm" class="card">
+                    <h3>🚗 Park Vehicle</h3>
+                    <input id="vehiclePlate" placeholder="Vehicle Plate (e.g. ABC-123)">
+                    <select id="slotSelect"></select>
+                    <button class="btn-primary" onclick="handleParking()">Confirm Parking</button>
+                </div>
+                <div id="activeTicket" class="card hidden">
+                    <h3 style="color: #fbbf24;">⚡ Active Session</h3>
+                    <div style="background: rgba(0,0,0,0.2); padding: 15px; border-radius: 8px; margin-bottom: 15px;">
+                        <p id="ticketInfo" style="margin: 0;"></p>
+                    </div>
+                    <button class="btn-success" onclick="processPayment()">Checkout & Pay ₹10</button>
+                </div>
+            </aside>
+            <main class="card">
+                <h3>📍 Live Slot Status</h3>
+                <div class="slot-map" id="slotMap"></div>
+            </main>
+        </div>
+    </div>
+</div>
+
+<script>
+    let state = {
+        users: JSON.parse(localStorage.getItem('sp_users') || '{}'),
+        reservations: JSON.parse(localStorage.getItem('sp_slots') || '{}'),
+        currentUser: null
+    };
+
+    function toggleAuth(isReg) {
+        document.getElementById('loginView').classList.toggle('hidden', isReg);
+        document.getElementById('registerView').classList.toggle('hidden', !isReg);
+    }
+
+    function handleRegister() {
+        const email = document.getElementById('regEmail').value;
+        if(!email) return alert("Email required");
+        state.users[email] = { 
+            name: document.getElementById('regName').value, 
+            email: email, 
+            pass: document.getElementById('regPass').value, 
+            history: [], current: null 
+        };
+        save(); alert("Registration Successful!"); toggleAuth(false);
+    }
+
+    function handleLogin() {
+        const email = document.getElementById('loginEmail').value;
+        const u = state.users[email];
+        if (u && u.pass === document.getElementById('loginPass').value) {
+            state.currentUser = u;
+            document.getElementById('authSection').classList.add('hidden');
+            document.getElementById('dashboard').classList.remove('hidden');
+            initDashboard();
+        } else alert("Invalid credentials");
+    }
+
+    function initDashboard() {
+        document.getElementById('welcomeText').innerText = `Hello, ${state.currentUser.name}`;
+        const sel = document.getElementById('slotSelect');
+        sel.innerHTML = '<option value="">Choose a slot</option>';
+        for(let i=1; i<=12; i++) sel.innerHTML += `<option value="${i}">Slot ${i}</option>`;
+        updateUI();
+    }
+
+    function handleParking() {
+        const plate = document.getElementById('vehiclePlate').value.toUpperCase();
+        const slot = document.getElementById('slotSelect').value;
+        if(!plate || !slot || state.reservations[slot]) return alert("Please select a free slot and enter plate");
+        
+        state.reservations[slot] = { email: state.currentUser.email, plate: plate };
+        state.currentUser.current = { plate, slot };
+        save(); updateUI();
+    }
+
+    function processPayment() {
+        const hist = { plate: state.currentUser.current.plate, fee: 10, date: new Date().toLocaleString() };
+        state.currentUser.history.push(hist);
+        delete state.reservations[state.currentUser.current.slot];
+        state.currentUser.current = null;
+        save(); updateUI();
+        alert("Payment Processed. Thank you!");
+    }
+
+    function updateUI() {
+        const map = document.getElementById('slotMap');
+        map.innerHTML = '';
+        for(let i=1; i<=12; i++) {
+            const res = state.reservations[i];
+            const statusClass = res ? (res.email === state.currentUser.email ? 'mine' : 'occupied') : 'free';
+            map.innerHTML += `<div class="slot ${statusClass}"><b>Slot ${i}</b><br>${res ? (res.email === state.currentUser.email ? 'MY CAR' : 'BUSY') : 'FREE'}</div>`;
+        }
+        document.getElementById('parkForm').classList.toggle('hidden', !!state.currentUser.current);
+        document.getElementById('activeTicket').classList.toggle('hidden', !state.currentUser.current);
+        if(state.currentUser.current) {
+            document.getElementById('ticketInfo').innerHTML = `<b>Vehicle:</b> ${state.currentUser.current.plate}<br><b>Location:</b> Slot ${state.currentUser.current.slot}`;
+        }
+    }
+
+    function save() {
+        localStorage.setItem('sp_users', JSON.stringify(state.users));
+        localStorage.setItem('sp_slots', JSON.stringify(state.reservations));
+        // Force a storage event for the admin page to notice
+        window.dispatchEvent(new Event('storage'));
+    }
+</script>
+</body>
+</html>

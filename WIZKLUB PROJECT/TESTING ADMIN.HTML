@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>SmartPark OS | Tactical Overdrive v17.0</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=JetBrains+Mono:wght@400;700&display=swap');
+        :root { --bg: #040507; --panel: #0d1117; --accent: #00ff9d; --danger: #ff3e3e; --maint: #38bdf8; --fire: #ff6600; --border: #30363d; --text: #e6edf3; }
+        
+        body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Inter', sans-serif; min-height: 100vh; overflow-y: auto; transition: 0.3s; }
+        
+        /* --- EMERGENCY OVERLAYS --- */
+        #lockdown-strobe { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255, 0, 0, 0.15); z-index: 998; display: none; pointer-events: none; animation: pulse-siren 1s infinite; }
+        @keyframes pulse-siren { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+
+        .lockdown-active .panel { filter: saturate(0) brightness(0.5); pointer-events: none; transition: 0.5s; }
+        .lockdown-active .map-area { filter: none !important; pointer-events: auto !important; }
+        .lockdown-active #lockdown-btn { filter: none !important; pointer-events: auto !important; background: white !important; color: red !important; }
+        
+        #lockdown-warning { position: absolute; top: 20%; color: var(--danger); font-family: 'JetBrains Mono'; font-weight: bold; font-size: 40px; letter-spacing: 12px; display: none; z-index: 100; text-shadow: 0 0 20px var(--danger); pointer-events: none; }
+
+        /* --- DRONE & SECURITY ELEMENTS --- */
+        #security-drone { position: absolute; width: 20px; height: 20px; background: #fff; border-radius: 50%; z-index: 30; display: none; transition: 0.8s cubic-bezier(0.4, 0, 0.2, 1); box-shadow: 0 0 20px #fff; }
+        .drone-laser { position: absolute; width: 100px; height: 100px; background: radial-gradient(circle, rgba(255,0,0,0.5) 0%, transparent 70%); top: 50%; left: 50%; transform: translate(-50%, -50%); border-radius: 50%; animation: scan-pulse 1s infinite; }
+        @keyframes scan-pulse { 50% { transform: translate(-50%, -50%) scale(1.8); opacity: 0.3; } }
+        
+        #guard { position: absolute; width: 12px; height: 12px; background: yellow; border-radius: 50%; z-index: 22; display: none; transition: 1s linear; box-shadow: 0 0 15px yellow; }
+
+        /* --- HUD & LAYOUT --- */
+        .hud-header { height: 60px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 25px; justify-content: space-between; position: sticky; top: 0; z-index: 101; }
+        .viewport { display: grid; grid-template-columns: 320px 1fr 320px; gap: 1px; background: var(--border); min-height: calc(100vh - 60px); }
+        .panel { background: var(--panel); padding: 20px; display: flex; flex-direction: column; }
+
+        /* --- CCTV REALISM --- */
+        .cctv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+        .cam-view { aspect-ratio: 16/9; background: #000; border: 1px solid #333; position: relative; overflow: hidden; }
+        .cam-view video { width: 100%; height: 100%; object-fit: cover; opacity: 0.3; filter: grayscale(1); }
+        .cam-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: repeating-linear-gradient(0deg, transparent, transparent 1px, rgba(255,255,255,0.05) 2px); pointer-events: none; }
+
+        /* --- 3D MAP --- */
+        .map-area { background: radial-gradient(circle at center, #1a1f26 0%, #040507 100%); position: relative; min-height: 600px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+        .grid-3d { display: grid; grid-template-columns: repeat(4, 110px); gap: 25px; transform: perspective(1200px) rotateX(45deg) rotateZ(-10deg); transition: 0.8s; }
+        .lockdown-active .grid-3d { transform: perspective(1200px) rotateX(60deg) rotateZ(0deg) scale(0.85); }
+
+        .slot-3d { height: 140px; border: 2px solid #222; position: relative; background: rgba(255,255,255,0.01); transition: 0.5s ease; cursor: pointer; }
+        .slot-3d.occupied { border-color: var(--danger); }
+        .slot-3d.cleaning { border-color: var(--maint); background: rgba(56,189,248,0.1); }
+        .fire-ui .slot-3d { border-color: var(--fire); animation: strobe 0.3s infinite; }
+        @keyframes strobe { 50% { opacity: 0.3; } }
+
+        .car-obj { width: 60px; height: 100px; background: #555; position: absolute; top: 20px; left: 25px; border-radius: 8px; box-shadow: 0 10px 0 #000; display: none; animation: carDrop 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .occupied .car-obj { display: block; }
+        @keyframes carDrop { from { transform: translateY(-100px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        .gate-barrier { position: absolute; width: 6px; height: 70px; background: var(--danger); left: 12%; top: 55%; transform: rotateZ(-10deg); transition: 0.6s; z-index: 20; border: 1px solid white; }
+        .gate-open { transform: rotateZ(-100deg) translateY(-40px); background: var(--accent); }
+        .lockdown-active .gate-barrier { transform: rotateZ(0deg); background: #fff; box-shadow: 0 0 20px #ff3e3e; }
+        
+        /* --- BREACH & UI --- */
+        #breach-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 255, 65, 0.1); z-index: 999; display: none; pointer-events: none; overflow: hidden; }
+        .matrix-col { position: absolute; color: var(--accent); font-family: 'JetBrains Mono'; font-size: 10px; animation: matrix-fall 2s linear infinite; }
+        @keyframes matrix-fall { from { transform: translateY(-100%); } to { transform: translateY(1000%); } }
+
+        .t-card { background: #161b22; border: 1px solid var(--border); padding: 15px; border-radius: 8px; margin-bottom: 12px; }
+        .btn { width: 100%; padding: 12px; margin: 5px 0; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 11px; transition: 0.2s; }
+        .btn-add { background: var(--accent); color: #000; }
+        .btn-rem { background: var(--danger); color: #fff; }
+        .btn-maint { background: var(--maint); color: #000; }
+        .btn-fire { background: var(--fire); color: white; }
+        .btn-breach { background: #000; color: var(--accent); border: 1px solid var(--accent); }
+        input, select { background: #0d1117; border: 1px solid var(--border); color: white; padding: 8px; width: 100%; box-sizing: border-box; margin-top: 5px; }
+
+        @media (max-width: 1000px) { .viewport { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body id="main-body">
+
+<div id="lockdown-strobe"></div>
+<div id="breach-overlay"></div>
+
+<div class="hud-header">
+    <div>
+        <h2 id="system-title" style="margin:0; font-size:18px; letter-spacing:3px; color:var(--accent)">SMARTPARK_ULTIMATE</h2>
+        <div id="gate-status" style="font-size:9px; color:var(--accent)">SYSTEM_READY</div>
+    </div>
+    <div id="clock" style="font-family:'JetBrains Mono'">00:00:00</div>
+</div>
+
+<div class="viewport">
+    <div class="panel">
+        <div class="t-card">
+            <span style="font-size:10px; color:#8b949e">PRICING & REVENUE</span>
+            <div style="display:flex; gap:10px; align-items:center; margin-top:5px">
+                <input type="number" id="price-input" value="60" onchange="localStorage.setItem('sp_price', this.value)">
+                <span style="font-size:10px">₹/hr</span>
+            </div>
+            <div id="rev-total" style="font-size:1.8rem; font-family:'JetBrains Mono'; color:var(--accent); margin-top:10px">₹0.00</div>
+        </div>
+
+        <div class="t-card">
+            <span style="font-size:10px; color:#8b949e">LIVE CCTV MONITORING</span>
+            <div class="cctv-grid">
+                <div class="cam-view">
+                    <div class="cam-overlay"></div>
+                    <video autoplay muted loop><source src="https://www.w3schools.com/html/mov_bbb.mp4"></video>
+                </div>
+                <div class="cam-view">
+                    <div class="cam-overlay"></div>
+                    <video autoplay muted loop><source src="https://www.w3schools.com/html/horse.mp4"></video>
+                </div>
+            </div>
+            <button class="btn btn-breach" style="margin-top:10px" onclick="simulateBreach()">⚠️ SIMULATE DATA BREACH</button>
+        </div>
+    </div>
+
+    <div class="panel map-area">
+        <div id="lockdown-warning">SYSTEM FROZEN</div>
+        <div id="security-drone"><div class="drone-laser"></div></div>
+        <div id="gate" class="gate-barrier"></div>
+        <div id="guard"></div>
+        <div class="grid-3d" id="slot-grid"></div>
+    </div>
+
+    <div class="panel">
+        <div class="t-card">
+            <span style="font-size:10px; color:#8b949e">MANUAL SLOT CONTROL</span>
+            <select id="slot-target"></select>
+            <input type="text" id="plate-input" placeholder="Plate Number">
+            <button class="btn btn-add" onclick="manualAction('add')">ADD VEHICLE</button>
+            <button class="btn btn-rem" onclick="manualAction('rem')">REMOVE VEHICLE</button>
+        </div>
+
+        <div class="t-card">
+            <span style="font-size:10px; color:#8b949e">OPERATIONS</span>
+            <button class="btn btn-maint" onclick="toggleAllCleaning()">TOGGLE ALL CLEANING</button>
+            <button class="btn btn-maint" onclick="startGuardPatrol()">DEPLOY SECURITY GUARD</button>
+            <button class="btn btn-fire" onclick="triggerFireAlarm()">🔥 FIRE ALARM</button>
+        </div>
+
+        <div class="t-card" style="flex-grow:1">
+            <span style="font-size:10px; color:#8b949e">SYSTEM LOGS</span>
+            <div id="log-box" style="font-size:9px; font-family:'JetBrains Mono'; color:#666; margin-top:10px; max-height:150px; overflow-y:auto"></div>
+        </div>
+
+        <button class="btn btn-rem" id="lockdown-btn" style="background:var(--danger); padding:18px" onclick="triggerLockdown()">🚨 INITIATE HARD LOCKDOWN</button>
+    </div>
+</div>
+
+<script>
+    let lastCount = 0;
+
+    function init() {
+        const grid = document.getElementById('slot-grid');
+        const select = document.getElementById('slot-target');
+        for(let i=1; i<=12; i++) {
+            grid.innerHTML += `<div class="slot-3d" id="s-${i}" onclick="toggleMaint(${i})"><div class="car-obj"></div></div>`;
+            select.innerHTML += `<option value="${i}">Slot ${i}</option>`;
+        }
+        sync();
+        setInterval(() => { document.getElementById('clock').innerText = new Date().toLocaleTimeString(); }, 1000);
+        window.addEventListener('storage', sync);
+    }
+
+    function sync() {
+        const slots = JSON.parse(localStorage.getItem('sp_slots') || '{}');
+        const maint = JSON.parse(localStorage.getItem('sp_maint') || '[]');
+        const users = JSON.parse(localStorage.getItem('sp_users') || '{}');
+        const count = Object.keys(slots).length;
+
+        if(count !== lastCount) {
+            const gate = document.getElementById('gate');
+            gate.classList.add('gate-open');
+            setTimeout(() => { 
+                if(!document.body.classList.contains('fire-ui') && !document.body.classList.contains('lockdown-active')) 
+                    gate.classList.remove('gate-open'); 
+            }, 2000);
+        }
+        lastCount = count;
+
+        for(let i=1; i<=12; i++) {
+            const el = document.getElementById(`s-${i}`);
+            el.className = `slot-3d ${slots[i] ? 'occupied' : (maint.includes(i) ? 'cleaning' : '')}`;
+            el.querySelector('.car-obj').style.display = slots[i] ? 'block' : 'none';
+        }
+
+        let total = 0;
+        Object.values(users).forEach(u => total += u.history.reduce((a,b) => a+b.fee, 0));
+        document.getElementById('rev-total').innerText = `₹${total.toFixed(2)}`;
+    }
+
+    function triggerLockdown() {
+        const body = document.body;
+        const strobe = document.getElementById('lockdown-strobe');
+        const warn = document.getElementById('lockdown-warning');
+        const btn = document.getElementById('lockdown-btn');
+        const title = document.getElementById('system-title');
+
+        body.classList.toggle('lockdown-active');
+        const active = body.classList.contains('lockdown-active');
+
+        strobe.style.display = active ? 'block' : 'none';
+        warn.style.display = active ? 'block' : 'none';
+        
+        if(active) {
+            btn.innerText = "🔓 RELEASE SYSTEM LOCK";
+            title.style.color = "var(--danger)";
+            title.innerText = "SYSTEM_SEALED";
+            addLog("!!! ALERT: HARD LOCKDOWN INITIATED. PANELS FROZEN !!!");
+            activateDrone();
+        } else {
+            btn.innerText = "🚨 INITIATE HARD LOCKDOWN";
+            title.style.color = "var(--accent)";
+            title.innerText = "SMARTPARK_ULTIMATE";
+            addLog("Lockdown released. System control restored.");
+            document.getElementById('security-drone').style.display = 'none';
+        }
+    }
+
+    function activateDrone() {
+        const drone = document.getElementById('security-drone');
+        drone.style.display = 'block';
+        let patrolCount = 0;
+        const patrol = setInterval(() => {
+            if (!document.body.classList.contains('lockdown-active')) {
+                clearInterval(patrol);
+                drone.style.display = 'none';
+                return;
+            }
+            const slots = document.querySelectorAll('.slot-3d');
+            const randomSlot = slots[Math.floor(Math.random() * slots.length)];
+            const rect = randomSlot.getBoundingClientRect();
+            const mapRect = document.querySelector('.map-area').getBoundingClientRect();
+            drone.style.left = (rect.left - mapRect.left + 45) + 'px';
+            drone.style.top = (rect.top - mapRect.top + 45) + 'px';
+        }, 1200);
+    }
+
+    function manualAction(type) {
+        const id = document.getElementById('slot-target').value;
+        let slots = JSON.parse(localStorage.getItem('sp_slots') || '{}');
+        if(type === 'add') {
+            slots[id] = { plate: document.getElementById('plate-input').value || 'ADMIN', time: Date.now() };
+            addLog(`Manual Entry: Slot ${id}`);
+        } else {
+            delete slots[id];
+            addLog(`Manual Exit: Slot ${id}`);
+        }
+        localStorage.setItem('sp_slots', JSON.stringify(slots));
+        sync();
+    }
+
+    function toggleMaint(id) {
+        let m = JSON.parse(localStorage.getItem('sp_maint') || '[]');
+        m = m.includes(id) ? m.filter(x => x !== id) : [...m, id];
+        localStorage.setItem('sp_maint', JSON.stringify(m));
+        sync();
+    }
+
+    function toggleAllCleaning() {
+        let m = JSON.parse(localStorage.getItem('sp_maint') || '[]');
+        localStorage.setItem('sp_maint', JSON.stringify(m.length ? [] : [1,2,3,4,5,6,7,8,9,10,11,12]));
+        sync();
+    }
+
+    function startGuardPatrol() {
+        const g = document.getElementById('guard');
+        g.style.display = 'block';
+        let steps = 0;
+        const interval = setInterval(() => {
+            g.style.left = Math.random() * 80 + '%'; g.style.top = Math.random() * 80 + '%';
+            if(++steps > 8) { clearInterval(interval); g.style.display = 'none'; }
+        }, 1000);
+        addLog("Security Guard dispatched.");
+    }
+
+    function triggerFireAlarm() {
+        document.body.classList.toggle('fire-ui');
+        const active = document.body.classList.contains('fire-ui');
+        document.getElementById('gate').classList.toggle('gate-open', active);
+        addLog(active ? "!!! FIRE ALARM ACTIVE !!!" : "Fire Cleared.");
+    }
+
+    function simulateBreach() {
+        const overlay = document.getElementById('breach-overlay');
+        overlay.style.display = 'block';
+        overlay.innerHTML = '';
+        for(let i=0; i<30; i++) {
+            const div = document.createElement('div');
+            div.className = 'matrix-col'; div.style.left = Math.random() * 100 + '%';
+            div.innerText = "10HACKED01"; overlay.appendChild(div);
+        }
+        addLog("CRITICAL: SECURITY BREACH");
+        setTimeout(() => overlay.style.display = 'none', 4000);
+    }
+
+    function addLog(msg) {
+        const box = document.getElementById('log-box');
+        box.innerHTML = `<div>> [${new Date().toLocaleTimeString()}] ${msg}</div>` + box.innerHTML;
+    }
+
+    init();
+</script>
+</body>
+</html>

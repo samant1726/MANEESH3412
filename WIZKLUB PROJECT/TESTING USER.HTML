@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartPark Pro | Quantum VIP Edition</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #020617; --card: #0f172a; --accent: #38bdf8;
+            --success: #10b981; --danger: #ef4444; --text: #f8fafc;
+            --text-dim: #64748b; --border: #1e293b; --gold: #f59e0b;
+            --premium: #a855f7;
+        }
+        body { margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; background: var(--bg); color: var(--text); overflow-x: hidden; }
+        .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+        
+        /* Layout */
+        .grid-main { display: grid; grid-template-columns: 380px 1fr 300px; gap: 20px; }
+        .card { background: var(--card); padding: 24px; border-radius: 28px; border: 1px solid var(--border); margin-bottom: 20px; transition: 0.3s; position: relative; }
+        .hidden { display: none !important; }
+
+        /* Floor Tabs */
+        .floor-tabs { display: flex; background: var(--bg); padding: 5px; border-radius: 12px; margin-bottom: 20px; border: 1px solid var(--border); }
+        .floor-btn { flex: 1; padding: 10px; border-radius: 8px; border: none; background: transparent; color: var(--text-dim); cursor: pointer; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 5px; }
+        .floor-btn.active { background: var(--accent); color: var(--bg); }
+        .floor-btn.vip-active { background: var(--gold) !important; color: var(--bg) !important; }
+        .floor-btn.vip-locked { color: var(--gold); opacity: 0.5; }
+
+        /* UI Elements */
+        input, select { width: 100%; padding: 14px; margin: 8px 0; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 0.9rem; box-sizing: border-box; }
+        button { width: 100%; padding: 15px; border: none; border-radius: 14px; font-weight: 800; cursor: pointer; transition: 0.4s; text-transform: uppercase; letter-spacing: 1px; }
+        .btn-primary { background: linear-gradient(135deg, var(--accent), #0ea5e9); color: #020617; }
+        .btn-success { background: linear-gradient(135deg, var(--success), #059669); color: white; }
+        .btn-gold { background: linear-gradient(135deg, var(--gold), #d97706); color: white; }
+        .btn-danger { background: #ef444415; color: var(--danger); border: 1px solid var(--danger); }
+        .btn-valet { background: transparent; border: 1px solid var(--gold); color: var(--gold); margin-top: 10px; }
+        .btn-valet:hover { background: var(--gold); color: black; }
+
+        /* --- THE UPGRADED ISOMETRIC MAP --- */
+        .map-viewport {
+            background: #020617;
+            padding: 40px;
+            border-radius: 24px;
+            perspective: 1200px;
+            border: 1px solid var(--border);
+            overflow: hidden;
+            box-shadow: inset 0 0 50px rgba(0,0,0,0.5);
+        }
+
+        .slot-map { 
+            display: grid; 
+            grid-template-columns: repeat(5, 1fr); 
+            gap: 15px; 
+            transform: rotateX(25deg); 
+            transform-style: preserve-3d;
+        }
+
+        .slot { 
+            aspect-ratio: 1/1.4; 
+            background: #1e293b; 
+            border-radius: 8px; 
+            border: 1px solid rgba(255,255,255,0.05);
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            justify-content: flex-end; 
+            padding: 12px;
+            position: relative;
+            transition: 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 0 8px 0 #000;
+            cursor: pointer;
+        }
+
+        .slot b { position: absolute; top: 8px; left: 8px; font-size: 0.7rem; color: var(--text-dim); }
+        .slot:hover:not(.occupied) { transform: translateZ(15px); border-color: var(--accent); }
+
+        .slot.free { border-bottom: 4px solid var(--success); }
+        .slot.free span { color: var(--success); font-weight: 800; font-size: 0.7rem; letter-spacing: 1px; }
+
+        .slot.occupied { background: #020617; opacity: 0.4; cursor: not-allowed; border-color: transparent; }
+        .slot.occupied span { color: var(--danger); font-size: 0.6rem; font-weight: 700; }
+
+        .slot.mine { 
+            border-color: var(--accent); 
+            background: rgba(56, 189, 248, 0.15);
+            transform: translateZ(30px);
+            box-shadow: 0 20px 40px rgba(56, 189, 248, 0.3), 0 8px 0 var(--accent);
+            animation: pulse-active 2s infinite;
+        }
+        @keyframes pulse-active { 50% { border-color: #fff; box-shadow: 0 20px 50px rgba(56, 189, 248, 0.5), 0 8px 0 var(--accent); } }
+
+        .slot.selected { border-color: var(--gold); background: rgba(245, 158, 11, 0.1); transform: translateZ(15px); }
+
+        /* Heatmap */
+        .heatmap-bar { height: 8px; width: 100%; background: var(--border); border-radius: 4px; overflow: hidden; margin-top: 5px; }
+        .heatmap-fill { height: 100%; transition: width 0.6s ease-in-out; }
+
+        /* Modals */
+        .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(10px); display: flex; align-items: center; justify-content: center; z-index: 9999; }
+        .payment-modal { background: var(--card); width: 400px; padding: 40px; border-radius: 32px; border: 1px solid var(--border); text-align: center; }
+        .loader { width: 50px; height: 50px; border: 5px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; margin: 20px auto; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="authSection" class="card" style="max-width: 450px; margin: 80px auto;">
+        <h1 style="text-align: center; color: var(--accent);">SmartPark Pro</h1>
+        <div id="loginView">
+            <input id="loginEmail" type="email" placeholder="Email Address">
+            <input id="loginPass" type="password" placeholder="Access Password">
+            <button class="btn-primary" onclick="handleLogin()">Sign In</button>
+            <p style="text-align:center;">New operative? <a href="#" onclick="toggleAuth(true)" style="color:var(--accent)">Register</a></p>
+        </div>
+        <div id="registerView" class="hidden">
+            <input id="regName" placeholder="Full Name">
+            <input id="regEmail" type="email" placeholder="Email Address">
+            <input id="regPass" type="password" placeholder="Secure Password">
+            <button class="btn-success" onclick="handleRegister()">Create Account</button>
+            <p style="text-align:center;"><a href="#" onclick="toggleAuth(false)" style="color:var(--accent)">Back to Terminal</a></p>
+        </div>
+    </div>
+
+    <div id="dashboard" class="hidden">
+        <header style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px;">
+            <div>
+                <h2 id="welcomeText" style="margin:0;">Dashboard</h2>
+                <div id="vipBadgeContainer"></div>
+            </div>
+            <button class="btn-danger" style="width: auto; padding: 10px 20px;" onclick="location.reload()">Logout</button>
+        </header>
+
+        <div class="grid-main">
+            <aside>
+                <div id="parkForm" class="card">
+                    <h3>🚀 Reservation</h3>
+                    <div class="floor-tabs">
+                        <button id="f1Btn" class="floor-btn active" onclick="switchFloor(1)">Floor 1</button>
+                        <button id="f2Btn" class="floor-btn vip-locked" onclick="switchFloor(2)">Floor 2 👑</button>
+                    </div>
+                    <input id="vehiclePlate" placeholder="LICENSE PLATE" style="text-transform: uppercase;">
+                    <select id="slotSelect"></select>
+                    <button class="btn-primary" id="startBtn" onclick="handleParking()">Start Session</button>
+                    <div id="valetContainer"></div>
+                </div>
+
+                <div id="activeTicket" class="card hidden" style="border-color: var(--gold);">
+                    <h3 style="color: var(--gold); margin:0;">🛰️ LIVE TRACKING</h3>
+                    <div id="ticketInfo" style="margin: 15px 0;"></div>
+                    <div style="background: var(--bg); padding: 25px; border-radius: 20px; text-align: center;">
+                        <div id="sessionTimer" style="font-size: 2.2rem; font-weight: 800;">00:00:00</div>
+                        <div id="liveFee" style="color: var(--success); font-weight: bold;">₹0.00</div>
+                    </div>
+                    <button class="btn-success" onclick="openPaymentGateway()" style="margin-top:20px;">Secure Checkout</button>
+                </div>
+
+                <div id="vipUpgradeCard" class="card" style="border: 1px dashed var(--gold); background: rgba(245, 158, 11, 0.03);">
+                    <h4 style="margin:0; color:var(--gold)">👑 VIP Access</h4>
+                    <p style="font-size: 0.7rem; color: var(--text-dim); margin: 10px 0;">Unlock Floor 2, Premium Support, and AI Valet.</p>
+                    <button class="btn-gold" style="padding: 10px; font-size: 0.75rem;" onclick="upgradeToVIP()">Upgrade for ₹500</button>
+                </div>
+            </aside>
+
+            <main>
+                <div class="card">
+                    <h3 style="margin-top:0;">📍 Floor <span id="floorNum">1</span> Spatial Grid</h3>
+                    <div class="map-viewport">
+                        <div class="slot-map" id="slotMap"></div>
+                    </div>
+                </div>
+                <div class="card">
+                    <h3>🧾 Recent History</h3>
+                    <table style="width:100%; text-align: left; border-collapse: collapse; font-size: 0.85rem;">
+                        <thead><tr style="color: var(--text-dim); border-bottom: 1px solid var(--border);"><th>PLATE</th><th>LVL</th><th>SLOT</th><th>FEE</th></tr></thead>
+                        <tbody id="historyBody"></tbody>
+                    </table>
+                </div>
+            </main>
+
+            <section id="analyticsSection"></section>
+        </div>
+    </div>
+</div>
+
+<div id="paymentModal" class="overlay hidden">
+    <div class="payment-modal" id="payMain">
+        <h2>Secure Gateway</h2>
+        <div style="background: var(--bg); padding: 15px; border-radius: 12px; margin-bottom: 20px;">
+            <p style="margin:0; font-size: 0.8rem;">Amount Due</p>
+            <h1 id="modalAmt" style="margin:0; color:var(--success)">₹0</h1>
+        </div>
+        <button class="btn-primary" onclick="showPayWait('UPI')">UPI / QR Code</button>
+        <button class="btn-gold" style="margin-top:10px;" onclick="showPayWait('Card')">Credit/Debit Card</button>
+        <button onclick="closeModal()" style="background:transparent; color:var(--text-dim); border:none; margin-top:10px;">Cancel</button>
+    </div>
+    <div class="payment-modal hidden" id="payWait">
+        <h2 id="payStatus">Authorizing...</h2>
+        <div class="loader"></div>
+        <p id="paySub" style="color: var(--text-dim);">Please do not refresh</p>
+    </div>
+</div>
+
+<script>
+    let state = {
+        users: JSON.parse(localStorage.getItem('sp_users') || '{}'),
+        reservations: JSON.parse(localStorage.getItem('sp_slots') || '{}'),
+        currentUser: null,
+        currentFloor: 1,
+        timer: null
+    };
+
+    const RATES = { 1: 30, 2: 80 };
+
+    function toggleAuth(reg) {
+        document.getElementById('loginView').classList.toggle('hidden', reg);
+        document.getElementById('registerView').classList.toggle('hidden', !reg);
+    }
+
+    function handleRegister() {
+        const e = document.getElementById('regEmail').value;
+        if(!e) return alert("Email required");
+        state.users[e] = { name: document.getElementById('regName').value, email: e, pass: document.getElementById('regPass').value, history: [], current: null, isVIP: false };
+        save(); toggleAuth(false);
+    }
+
+    function handleLogin() {
+        const u = state.users[document.getElementById('loginEmail').value];
+        if(u && u.pass === document.getElementById('loginPass').value) {
+            state.currentUser = u;
+            document.getElementById('authSection').classList.add('hidden');
+            document.getElementById('dashboard').classList.remove('hidden');
+            document.getElementById('welcomeText').innerText = `Welcome, ${u.name}`;
+            updateUI();
+        } else alert("Access Denied");
+    }
+
+    function switchFloor(f) {
+        if(f === 2 && !state.currentUser.isVIP) return alert("❌ Floor 2 is VIP Exclusive.");
+        state.currentFloor = f;
+        updateUI();
+    }
+
+    function upgradeToVIP() {
+        if(confirm("Confirm ₹500 upgrade to VIP status?")) {
+            state.currentUser.isVIP = true;
+            save(); alert("👑 VIP Status Activated!");
+            updateUI();
+        }
+    }
+
+    function initiateValet() {
+        const plate = document.getElementById('vehiclePlate').value.toUpperCase();
+        if(!plate) return alert("Enter Plate Number");
+        let found = null;
+        for(let i=1; i<=20; i++) { if(!state.reservations[`${state.currentFloor}-${i}`]) { found = i; break; } }
+        if(found) {
+            document.getElementById('startBtn').innerText = "🤖 AI PARKING...";
+            setTimeout(() => {
+                document.getElementById('slotSelect').value = found;
+                handleParking();
+            }, 1500);
+        } else alert("Floor Full");
+    }
+
+    function handleParking() {
+        const plate = document.getElementById('vehiclePlate').value.toUpperCase();
+        const slot = document.getElementById('slotSelect').value;
+        if(!plate || !slot) return alert("Details missing");
+        const session = { plate, slot, floor: state.currentFloor, startTime: Date.now(), userEmail: state.currentUser.email, rate: RATES[state.currentFloor] };
+        state.reservations[`${state.currentFloor}-${slot}`] = session;
+        state.currentUser.current = session;
+        save(); updateUI();
+    }
+
+    function openPaymentGateway() {
+        const cur = state.currentUser.current;
+        const fee = Math.max(5, Math.ceil(((Date.now() - cur.startTime) / 3600000) * cur.rate));
+        document.getElementById('modalAmt').innerText = `₹${fee}`;
+        document.getElementById('paymentModal').classList.remove('hidden');
+        document.getElementById('payMain').classList.remove('hidden');
+        document.getElementById('payWait').classList.add('hidden');
+    }
+
+    function showPayWait(m) {
+        document.getElementById('payMain').classList.add('hidden');
+        document.getElementById('payWait').classList.remove('hidden');
+        document.getElementById('payStatus').innerText = `Securing ${m}...`;
+        setTimeout(finalizeCheckout, 2500);
+    }
+
+    function finalizeCheckout() {
+        const cur = state.currentUser.current;
+        const fee = Math.max(5, Math.ceil(((Date.now() - cur.startTime) / 3600000) * cur.rate));
+        state.currentUser.history.unshift({ ...cur, fee, date: new Date().toLocaleDateString() });
+        delete state.reservations[`${cur.floor}-${cur.slot}`];
+        state.currentUser.current = null;
+        if(state.timer) clearInterval(state.timer);
+        save(); updateUI(); closeModal();
+    }
+
+    function updateUI() {
+        const map = document.getElementById('slotMap');
+        const sel = document.getElementById('slotSelect');
+        const hist = document.getElementById('historyBody');
+        map.innerHTML = ''; sel.innerHTML = '<option value="">Slot</option>'; hist.innerHTML = '';
+
+        document.getElementById('floorNum').innerText = state.currentFloor;
+        document.getElementById('f1Btn').className = `floor-btn ${state.currentFloor===1?'active':''}`;
+        document.getElementById('f2Btn').className = `floor-btn ${state.currentUser.isVIP ? (state.currentFloor===2?'vip-active':'') : 'vip-locked'}`;
+        document.getElementById('vipUpgradeCard').classList.toggle('hidden', state.currentUser.isVIP);
+        document.getElementById('vipBadgeContainer').innerHTML = state.currentUser.isVIP ? '<span style="background:var(--gold); color:black; padding:2px 8px; border-radius:6px; font-size:0.6rem; font-weight:900;">VIP PRO</span>' : '';
+
+        const valetBox = document.getElementById('valetContainer');
+        valetBox.innerHTML = (state.currentUser.isVIP && !state.currentUser.current) ? `<button class="btn-valet" onclick="initiateValet()">✨ AI VALET PARK</button>` : '';
+
+        for(let i=1; i<=20; i++) {
+            const key = `${state.currentFloor}-${i}`;
+            const res = state.reservations[key];
+            const isMine = res && res.userEmail === state.currentUser.email;
+            if(!res) sel.innerHTML += `<option value="${i}">Slot ${i}</option>`;
+            
+            map.innerHTML += `
+                <div class="slot ${res?(isMine?'mine':'occupied'):'free'}" onclick="!${!!res} && selectSlot(${i}, this)">
+                    <b>${i.toString().padStart(2,'0')}</b>
+                    <span>${res?(isMine?'YOU':'BUSY'):'FREE'}</span>
+                    <div style="font-size: 0.5rem; opacity: 0.5; margin-top: 4px;">${res ? res.plate : '---'}</div>
+                </div>`;
+        }
+
+        state.currentUser.history.forEach(h => {
+            hist.innerHTML += `<tr><td>${h.plate}</td><td>${h.floor}</td><td>${h.slot}</td><td style="color:var(--success)">₹${h.fee}</td></tr>`;
+        });
+        renderAnalytics();
+
+        const act = state.currentUser.current;
+        document.getElementById('activeTicket').classList.toggle('hidden', !act);
+        document.getElementById('parkForm').classList.toggle('hidden', !!act);
+        document.getElementById('startBtn').innerText = "Start Session";
+        if(act) {
+            document.getElementById('ticketInfo').innerHTML = `<b>UNIT: ${act.plate}</b><br>LVL ${act.floor} | SLOT ${act.slot}`;
+            runTimer(act.startTime, act.rate);
+        }
+    }
+
+    function renderAnalytics() {
+        const getOcc = (f) => {
+            let c = 0; for(let i=1; i<=20; i++) if(state.reservations[`${f}-${i}`]) c++;
+            return (c/20)*100;
+        };
+        const f1 = getOcc(1), f2 = getOcc(2);
+        document.getElementById('analyticsSection').innerHTML = `
+            <div class="card">
+                <h3>🛰️ Heatmap</h3>
+                <p style="font-size:0.7rem; margin:0;">FLOOR 1: ${f1}%</p>
+                <div class="heatmap-bar"><div class="heatmap-fill" style="width:${f1}%; background:${f1>80?'var(--danger)':'var(--accent)'}"></div></div>
+                <p style="font-size:0.7rem; margin:10px 0 0 0;">FLOOR 2: ${f2}%</p>
+                <div class="heatmap-bar"><div class="heatmap-fill" style="width:${f2}%; background:${f2>80?'var(--danger)':'var(--gold)'}"></div></div>
+            </div>
+            <div class="card">
+                <h3>💰 Wallet</h3>
+                <div style="display:flex; justify-content:space-between"><span>Revenue</span><b>₹${state.currentUser.history.reduce((a,b)=>a+b.fee,0)}</b></div>
+            </div>
+        `;
+    }
+
+    function runTimer(s, r) {
+        if(state.timer) clearInterval(state.timer);
+        state.timer = setInterval(() => {
+            const d = Date.now() - s;
+            const h = Math.floor(d/3600000), m = Math.floor((d%3600000)/60000), sec = Math.floor((d%60000)/1000);
+            document.getElementById('sessionTimer').innerText = `${h.toString().padStart(2,'0')}:${m.toString().padStart(2,'0')}:${sec.toString().padStart(2,'0')}`;
+            document.getElementById('liveFee').innerText = `₹${Math.max(5, Math.ceil((d/3600000)*r))}`;
+        }, 1000);
+    }
+
+    function selectSlot(id, el) {
+        document.querySelectorAll('.slot').forEach(s => s.classList.remove('selected'));
+        el.classList.add('selected');
+        document.getElementById('slotSelect').value = id;
+    }
+    function closeModal() { document.getElementById('paymentModal').classList.add('hidden'); }
+    function save() {
+        localStorage.setItem('sp_users', JSON.stringify(state.users));
+        localStorage.setItem('sp_slots', JSON.stringify(state.reservations));
+    }
+</script>
+</body>
+</html>

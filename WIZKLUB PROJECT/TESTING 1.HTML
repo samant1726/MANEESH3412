@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EcoFlow Ultimate - Whole % Edition</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #e6d3b1;
+            --text-color: #0a2e06;
+            --card-bg: rgba(255, 255, 255, 0.9);
+            --panel-bg: #141f0f;
+            --panel-text: #7ad487;
+            --border-color: #e6d3b1;
+            --table-row: #eee;
+            --warning-red: #ff3b3b;
+        }
+
+        [data-theme="dark"] {
+            --bg-color: #1a1a1a;
+            --text-color: #e0e0e0;
+            --card-bg: #2d2d2d;
+            --panel-bg: #000000;
+            --panel-text: #7ad487;
+            --border-color: #444;
+            --table-row: #3d3d3d;
+        }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: var(--bg-color);
+            margin: 0; padding: 20px; color: var(--text-color);
+            transition: 0.3s;
+        }
+
+        .container { max-width: 1000px; margin: auto; }
+
+        /* --- WARNING OVERLAY --- */
+        #warning-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--warning-red);
+            color: white;
+            z-index: 9999;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+
+        #warning-banner {
+            display: none;
+            padding: 15px;
+            background: var(--warning-red);
+            color: white;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-weight: bold;
+            text-align: center;
+            box-shadow: 0 4px 10px rgba(255,0,0,0.2);
+        }
+
+        .card { background: var(--card-bg); padding: 20px; margin-bottom: 20px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
+        
+        .control-panel {
+            background: var(--panel-bg); color: var(--panel-text); padding: 20px; 
+            border-radius: 12px; margin-bottom: 20px;
+        }
+
+        .btn-main {
+            background: #7ad487; color: #141f0f; border: none; 
+            padding: 10px 20px; border-radius: 6px; font-weight: bold; cursor: pointer;
+        }
+
+        .btn-secondary {
+            background: transparent; color: var(--text-color); border: 1px solid var(--text-color); 
+            padding: 5px 12px; border-radius: 15px; cursor: pointer; font-size: 0.8em; margin: 2px;
+        }
+
+        .btn-secondary.active { background: var(--text-color); color: var(--bg-color); }
+
+        .switch { position: relative; display: inline-block; width: 50px; height: 24px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #444; transition: .4s; border-radius: 24px;
+        }
+        input:checked + .slider { background-color: #7ad487; }
+        .slider:before {
+            position: absolute; content: ""; height: 18px; width: 18px; left: 4px; bottom: 3px;
+            background-color: white; transition: .4s; border-radius: 50%;
+        }
+        input:checked + .slider:before { transform: translateX(24px); }
+
+        .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+        @media (max-width: 750px) { .grid-3 { grid-template-columns: 1fr; } }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.85em; }
+        th { text-align: left; border-bottom: 2px solid var(--border-color); padding: 8px; }
+        td { padding: 8px; border-bottom: 1px solid var(--table-row); }
+        .row-watered { color: #2196F3; font-weight: bold; }
+
+        select, input {
+            background: var(--card-bg); color: var(--text-color);
+            border: 1px solid var(--text-color); border-radius: 4px; padding: 8px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="warning-overlay">
+    <h1 style="font-size: 5em; margin: 0;">⚠️</h1>
+    <h1 style="font-size: 3.5em; margin: 0;">WARNING</h1>
+    <p id="overlay-msg" style="font-size: 1.5em;"></p>
+    <button onclick="muteWarning()" class="btn-main" style="background: white; color: black; margin-top: 20px;">ACKNOWLEDGE & CLOSE</button>
+</div>
+
+<div class="container">
+    <div id="warning-banner"></div>
+
+    <header style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h1>🌿 EcoFlow Pro <small id="plantDisplay" style="font-size: 0.5em; opacity: 0.6;"></small></h1>
+        <div>
+            <button onclick="requestNotify()" class="btn-secondary">🔔 Notifications</button>
+            <button onclick="toggleTheme()" class="btn-secondary">🌓 Theme</button>
+            <button onclick="downloadLog()" class="btn-secondary">CSV</button>
+            <button onclick="resetSystem()" class="btn-secondary" style="color:red; border-color:red;">Reset System</button>
+        </div>
+    </header>
+
+    <div class="control-panel">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
+            <div>
+                <h3 style="margin:0;">Pump: <span id="pumpStatus">STANDBY</span></h3>
+                <p style="margin:5px 0 0 0; font-size: 0.9em;">Auto-Water: <b id="autoStateText">OFF</b></p>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <label class="switch">
+                    <input type="checkbox" id="autoWaterToggle" onchange="toggleAutoWater()">
+                    <span class="slider"></span>
+                </label>
+                <button onclick="startPump()" class="btn-main" style="background: #2196F3; color: white;">Manual 💧</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="card" style="display: flex; flex-wrap: wrap; gap: 15px; align-items: flex-end;">
+        <div style="flex: 1; min-width: 150px;">
+            <label style="font-size: 0.75em; font-weight: bold;">PLANT TYPE</label>
+            <select id="plantProfile" onchange="changeProfile(this.value)" style="width: 100%;">
+                <option value="cactus">Cactus (15%)</option>
+                <option value="succulent">Succulent (25%)</option>
+                <option value="general" selected>General (40%)</option>
+                <option value="bonsai">Bonsai (45%)</option>
+                <option value="rose">Garden Rose (55%)</option>
+                <option value="tropical">Tropical (65%)</option>
+                <option value="fern">Fern (75%)</option>
+            </select>
+        </div>
+        <div style="flex: 1; min-width: 150px;">
+            <label style="font-size: 0.75em; font-weight: bold;">LOG ENTRY (%)</label>
+            <input type="number" id="manualValue" style="width: 60px;">
+            <button onclick="addManual()" class="btn-main">Add</button>
+        </div>
+        <div style="flex: 1.5; text-align: right;">
+            <button id="btn-live" onclick="setView('live')" class="btn-secondary active">Live</button>
+            <button id="btn-week" onclick="setView('week')" class="btn-secondary">Week</button>
+            <button id="btn-month" onclick="setView('month')" class="btn-secondary">Month</button>
+            <button id="btn-year" onclick="setView('year')" class="btn-secondary">Year</button>
+        </div>
+    </div>
+
+    <div class="grid-3">
+        <div class="card" id="currentCard">
+            <h3 style="margin:0;">Current</h3>
+            <div id="currentVal" style="font-size: 3em; font-weight: bold; text-align: center;">--%</div>
+            <p style="text-align:center; font-size:0.8em; margin:0;">Limit: <span id="threshDisplay">--</span>%</p>
+        </div>
+        <div class="card">
+            <h3 style="margin:0;">Analytics</h3>
+            <p>Avg: <b id="avgVal">--</b></p>
+            <p>High/Low: <b id="highLowVal">--</b></p>
+        </div>
+        <div class="card">
+            <h3 style="margin:0;">Pump Log</h3>
+            <p>Runs: <b id="waterCount">0</b></p>
+            <p>Last: <b id="lastWaterTime">Never</b></p>
+        </div>
+    </div>
+
+    <div class="card">
+        <div style="height: 300px;"><canvas id="soilChart"></canvas></div>
+    </div>
+
+    <div class="card">
+        <h3>Historical Datalog</h3>
+        <div style="max-height: 250px; overflow-y: auto;">
+            <table><thead><tr><th>Date</th><th>Time</th><th>%</th><th>Event</th></tr></thead>
+            <tbody id="logBody"></tbody></table>
+        </div>
+    </div>
+</div>
+
+<script>
+    let soilData = JSON.parse(localStorage.getItem('soilHistory')) || [];
+    let currentProfile = localStorage.getItem('plantProfile') || 'general';
+    let autoWaterEnabled = JSON.parse(localStorage.getItem('autoWater')) || false;
+    let viewMode = 'live';
+    let isPumpRunning = false;
+    let flashShown = false;
+    let isMuted = false;
+
+    const profiles = { cactus: 15, succulent: 25, general: 40, bonsai: 45, rose: 55, tropical: 65, fern: 75 };
+
+    window.onload = function() {
+        document.getElementById('plantProfile').value = currentProfile;
+        document.getElementById('autoWaterToggle').checked = autoWaterEnabled;
+        if (soilData.length === 0) generateHistorical();
+        setInterval(simulateEvaporation, 4000); 
+        setInterval(checkSystem, 2000); 
+        updateUI();
+    };
+
+    function generateHistorical() {
+        const now = Date.now();
+        for (let i = 100; i > 0; i--) {
+            soilData.push({ 
+                val: Math.round(50 + (Math.random() * 10 - 5)), 
+                time: "12:00 PM", 
+                date: new Date(now - (i*86400000)).toLocaleDateString(), 
+                timestamp: now - (i*86400000), 
+                isWatering: false 
+            });
+        }
+    }
+
+    function addEntry(val, isWatering = false) {
+        const now = new Date();
+        soilData.push({ 
+            val: Math.round(Math.max(0, Math.min(100, parseInt(val)))), 
+            time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), 
+            date: now.toLocaleDateString(), 
+            timestamp: now.getTime(), 
+            isWatering: isWatering 
+        });
+        if (soilData.length > 2000) soilData.shift(); 
+        localStorage.setItem('soilHistory', JSON.stringify(soilData));
+        updateUI();
+    }
+
+    function simulateEvaporation() {
+        if (!isPumpRunning && soilData.length > 0) addEntry(soilData[soilData.length-1].val - 1);
+    }
+
+    function checkSystem() {
+        if (soilData.length === 0) return;
+        const current = Math.round(soilData[soilData.length-1].val);
+        const thresh = profiles[currentProfile];
+        const isIssue = current < thresh || current > 90;
+
+        if (isIssue) {
+            const msg = current < thresh ? `Warning: Moisture too low (${current}%)` : `Warning: Moisture too high (${current}%)`;
+            document.getElementById('warning-banner').innerText = msg;
+            document.getElementById('warning-banner').style.display = 'block';
+
+            if (!flashShown && !isMuted) {
+                document.getElementById('warning-overlay').style.display = 'flex';
+                document.getElementById('overlay-msg').innerText = msg;
+                flashShown = true;
+                setTimeout(() => { document.getElementById('warning-overlay').style.display = 'none'; }, 5000);
+            }
+            if (autoWaterEnabled && current < thresh && !isPumpRunning) startPump();
+        } else {
+            document.getElementById('warning-banner').style.display = 'none';
+            flashShown = false;
+            isMuted = false;
+        }
+    }
+
+    function muteWarning() {
+        document.getElementById('warning-overlay').style.display = 'none';
+        isMuted = true;
+    }
+
+    function startPump() {
+        if (isPumpRunning) return;
+        isPumpRunning = true;
+        document.getElementById('pumpStatus').innerText = "PUMPING...";
+        let ticks = 0;
+        const interval = setInterval(() => {
+            addEntry(Math.round(soilData[soilData.length-1].val + 15), true);
+            if (++ticks >= 3) { clearInterval(interval); isPumpRunning = false; document.getElementById('pumpStatus').innerText = "STANDBY"; }
+        }, 1000);
+    }
+
+    function updateUI() {
+        if (soilData.length === 0) return;
+        const now = Date.now();
+        let filtered = [];
+
+        if (viewMode === 'live') filtered = soilData.slice(-20);
+        else if (viewMode === 'week') filtered = soilData.filter(d => d.timestamp > (now - 604800000));
+        else if (viewMode === 'month') filtered = soilData.filter(d => d.timestamp > (now - 2592000000));
+        else if (viewMode === 'year') {
+            const daily = {};
+            soilData.filter(d => d.timestamp > (now - 31536000000)).forEach(d => daily[d.date] = d.val);
+            filtered = Object.keys(daily).map(k => ({ date: k, val: Math.round(daily[k]), time: '' }));
+        }
+
+        const latest = soilData[soilData.length-1];
+        const vals = filtered.map(d => Math.round(d.val));
+        const waterings = soilData.filter(d => d.isWatering);
+
+        document.getElementById('currentVal').innerText = Math.round(latest.val) + "%";
+        document.getElementById('threshDisplay').innerText = profiles[currentProfile];
+        document.getElementById('autoStateText').innerText = autoWaterEnabled ? "ACTIVE" : "OFF";
+        
+        // NO DECIMAL POINTS IN ANALYTICS
+        const avg = vals.length ? Math.round(vals.reduce((a,b)=>a+b,0)/vals.length) : 0;
+        document.getElementById('avgVal').innerText = avg + "%";
+        document.getElementById('highLowVal').innerText = (vals.length ? Math.max(...vals) : 0) + "/" + (vals.length ? Math.min(...vals) : 0) + "%";
+        
+        document.getElementById('waterCount').innerText = waterings.length;
+        document.getElementById('lastWaterTime').innerText = waterings.length ? waterings[waterings.length-1].time : "Never";
+
+        myChart.data.labels = filtered.map(d => viewMode === 'live' ? d.time : d.date);
+        myChart.data.datasets[0].data = vals;
+        myChart.update();
+
+        document.getElementById('logBody').innerHTML = soilData.slice(-50).reverse().map(d => `
+            <tr class="${d.isWatering ? 'row-watered' : ''}"><td>${d.date}</td><td>${d.time}</td><td>${Math.round(d.val)}%</td><td>${d.isWatering?'💧':'--'}</td></tr>
+        `).join('');
+    }
+
+    function resetSystem() {
+        if(confirm("Are you sure you want to reset the entire system? This will delete all history.")) {
+            localStorage.clear();
+            location.reload();
+        }
+    }
+
+    function setView(m) { viewMode = m; updateUI(); }
+    function changeProfile(v) { currentProfile = v; localStorage.setItem('plantProfile', v); updateUI(); }
+    function toggleAutoWater() { autoWaterEnabled = document.getElementById('autoWaterToggle').checked; localStorage.setItem('autoWater', autoWaterEnabled); updateUI(); }
+    function addManual() { addEntry(document.getElementById('manualValue').value); }
+    function toggleTheme() { document.documentElement.setAttribute('data-theme', document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark'); }
+    function downloadLog() { const csv = "Date,Time,Value\n" + soilData.map(d=>`${d.date},${d.time},${Math.round(d.val)}`).join("\n"); window.open("data:text/csv;charset=utf-8," + encodeURI(csv)); }
+    function requestNotify() { Notification.requestPermission(); }
+
+    const ctx = document.getElementById('soilChart').getContext('2d');
+    const myChart = new Chart(ctx, { type: 'line', data: { labels: [], datasets: [{ label: 'Moisture %', data: [], borderColor: '#7ad487', fill: true, tension: 0.3 }] }, options: { responsive: true, maintainAspectRatio: false, scales: { y: { ticks: { callback: function(value) { return value + "%"; } } } } } });
+</script>
+</body>
+</html>

@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Soil Moisture Monitor Pro</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'georgia', 'Arial Narrow', Arial, sans-serif;
+            background: #e6d3b1;
+            margin: 0; padding: 0; color: #0a2e06;
+        }
+
+        /* --- DASHBOARD --- */
+        .container { max-width: 800px; margin: auto; padding: 20px; display: block; }
+
+        .card {
+            padding: 15px; margin-bottom: 20px; border-radius: 8px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1); color: #fff;
+            transition: all 0.6s ease; border-left: 8px solid transparent;
+            position: relative;
+        }
+
+        .state-optimal { background: rgba(90, 138, 69, 0.85); border-left-color: #0a2e06; }
+        .state-warning { background: #8b0000 !important; border-left-color: #fff; animation: pulse-red 1.5s infinite; }
+
+        @keyframes pulse-red {
+            0% { box-shadow: 0 0 0 0px rgba(139, 0, 0, 0.7); }
+            70% { box-shadow: 0 0 0 15px rgba(139, 0, 0, 0); }
+            100% { box-shadow: 0 0 0 0px rgba(139, 0, 0, 0); }
+        }
+
+        .control-panel {
+            background: #141f0f; color: #7ad487; padding: 20px; border-radius: 8px; margin-bottom: 20px;
+        }
+
+        .success-msg { color: #7ad487; font-size: 0.8em; margin-top: 5px; display: none; }
+
+        input[type="number"], select {
+            padding: 10px; border-radius: 4px; border: 1px solid #0a2e06;
+            background: #fdf8ef; width: 120px; font-size: 1.1em;
+        }
+
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+
+        .settings-row {
+            margin-top: 15px; padding-top: 15px; border-top: 1px dashed #7ad487;
+            display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+        }
+        .btn-secondary {
+            background: transparent; color: #0a2e06; border: 1px solid #0a2e06; 
+            padding: 5px 15px; border-radius: 20px; cursor: pointer; font-size: 0.8em;
+        }
+
+        .badge {
+            font-size: 0.4em; vertical-align: middle; padding: 2px 6px; 
+            background: rgba(255,255,255,0.2); border-radius: 10px; margin-left: 5px;
+        }
+
+        /* --- LOG TABLE --- */
+        .log-table-container {
+            background: white; border-radius: 8px; padding: 15px; color: #0a2e06;
+            margin-top: 20px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+        }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9em; }
+        th { text-align: left; border-bottom: 2px solid #e6d3b1; padding: 8px; color: #141f0f; }
+        td { padding: 8px; border-bottom: 1px solid #eee; }
+        .row-watered { background-color: #f0fff4; font-weight: bold; color: #141f0f; }
+    </style>
+</head>
+<body>
+
+    <div class="container" id="mainDashboard">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <h1>🌱 Soil Monitor <span id="plantNameDisplay" style="font-size: 0.4em; opacity: 0.7;">(General)</span></h1>
+            <div style="display: flex; gap: 8px;">
+                <button onclick="downloadLog()" class="btn-secondary">Download</button>
+                <button onclick="clearHistory()" class="btn-secondary" style="border-color: #8b0000; color: #8b0000;">Clear</button>
+            </div>
+        </div>
+
+        <div class="control-panel">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                <div>
+                    <h3 style="margin-top:0; font-size: 0.9em;">ADD DATA (1 - 100)</h3>
+                    <div style="display: flex; gap: 10px; align-items: center;">
+                        <input type="number" id="manualValue" placeholder="1-100" onkeypress="if(event.key==='Enter') addManual()">
+                        <button onclick="addManual()" style="background: #7ad487; color: #141f0f; border:none; padding: 12px 20px; border-radius: 4px; font-weight: bold; cursor: pointer;">Add</button>
+                    </div>
+                </div>
+                <div style="text-align: right;">
+                    <h3 style="margin-top:0; font-size: 0.9em;">PLANT PROFILE</h3>
+                    <select id="plantProfile" onchange="changeProfile(this.value)" style="width: 150px; background: #7ad487; color: #141f0f; border: none; font-weight: bold;">
+                        <option value="general">General (40%)</option>
+                        <option value="cactus">Cactus (20%)</option>
+                        <option value="succulent">Succulent (30%)</option>
+                        <option value="tropical">Tropical (60%)</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div id="successNote" class="success-msg">✓ Reading recorded successfully!</div>
+
+            <div class="settings-row">
+                <span style="font-size: 0.8em;">WARNING THRESHOLD: <b id="thresholdDisplay">40</b>%</span>
+                <input type="range" id="thresholdRange" min="5" max="95" value="40" oninput="updateThreshold(this.value)" style="accent-color: #7ad487; cursor: pointer;">
+                <button onclick="requestNotify()" class="btn-secondary" style="color: #7ad487; border-color: #7ad487;">Enable Alerts</button>
+            </div>
+        </div>
+
+        <div class="grid-2">
+            <div class="card state-optimal" id="currentCard">
+                <h2 style="color:#0a2e06;">Current <span id="statusLabel" class="badge">OK</span></h2>
+                <div style="font-size: 3em; font-weight: bold; text-align: center;" id="currentVal">--%</div>
+                <div id="predictionText" style="font-size: 0.7em; text-align: center; color: #0a2e06; margin-top: 5px; opacity: 0.8;">Steady</div>
+            </div>
+
+            <div class="card state-optimal" id="avgCard">
+                <h2 style="color:#0a2e06;">Daily Range</h2>
+                <div style="font-size: 1.2em; font-weight: bold; text-align: center; padding: 10px 0;">
+                    High: <span id="highVal">--</span> | Low: <span id="lowVal">--</span>
+                </div>
+                <div style="font-size: 0.7em; text-align: center; color: #0a2e06; opacity: 0.8;">Avg: <span id="avgVal">--</span></div>
+            </div>
+        </div>
+
+        <div class="card" style="background: white; border:none; color: #0a2e06;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h2>Trend History</h2>
+                <span style="font-size: 0.7em; background: #e6d3b1; padding: 2px 8px; border-radius: 10px;">💧 = Watered</span>
+            </div>
+            <div style="background: #fdf8ef; padding: 10px; border-radius: 5px; height: 200px;">
+                <canvas id="soilChart"></canvas>
+            </div>
+        </div>
+
+        <div class="log-table-container">
+            <h2 style="margin-top: 0;">Datalog History</h2>
+            <div style="max-height: 250px; overflow-y: auto;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Time</th>
+                            <th>Moisture</th>
+                            <th>Event</th>
+                        </tr>
+                    </thead>
+                    <tbody id="logBody">
+                        </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+<script>
+    let soilData = JSON.parse(localStorage.getItem('soilHistory')) || [];
+    let warningThreshold = localStorage.getItem('soilThreshold') || 40;
+    let currentProfile = localStorage.getItem('plantProfile') || 'general';
+
+    const profiles = {
+        general: 40,
+        cactus: 20,
+        succulent: 30,
+        tropical: 60
+    };
+
+    window.onload = function() {
+        document.getElementById('thresholdRange').value = warningThreshold;
+        document.getElementById('thresholdDisplay').innerText = warningThreshold;
+        document.getElementById('plantProfile').value = currentProfile;
+        updateUI();
+    };
+
+    function requestNotify() {
+        Notification.requestPermission().then(perm => {
+            if(perm === 'granted') alert("Notifications Enabled!");
+        });
+    }
+
+    function changeProfile(val) {
+        currentProfile = val;
+        warningThreshold = profiles[val];
+        document.getElementById('thresholdRange').value = warningThreshold;
+        document.getElementById('thresholdDisplay').innerText = warningThreshold;
+        localStorage.setItem('plantProfile', val);
+        localStorage.setItem('soilThreshold', warningThreshold);
+        updateUI();
+    }
+
+    function updateThreshold(val) {
+        warningThreshold = val;
+        document.getElementById('thresholdDisplay').innerText = val;
+        localStorage.setItem('soilThreshold', val);
+        updateUI();
+    }
+
+    function clearHistory() {
+        if(confirm("Delete all history?")) {
+            soilData = [];
+            localStorage.setItem('soilHistory', JSON.stringify(soilData));
+            updateUI();
+        }
+    }
+
+    function addManual() {
+        const input = document.getElementById('manualValue');
+        const val = parseInt(input.value);
+        if (isNaN(val) || val < 1 || val > 100) return;
+        
+        const now = new Date();
+        const entry = {
+            val: val,
+            time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            date: now.toLocaleDateString(),
+            isWatering: (soilData.length > 0 && val > soilData[soilData.length-1].val + 15)
+        };
+
+        soilData.push(entry);
+        if (soilData.length > 50) soilData.shift(); 
+        localStorage.setItem('soilHistory', JSON.stringify(soilData));
+        
+        if(val < warningThreshold && Notification.permission === "granted") {
+            new Notification("Plant Alert", { body: `Soil moisture is low: ${val}%`, icon: "🌱" });
+        }
+
+        input.value = '';
+        document.getElementById('successNote').style.display = 'block';
+        setTimeout(() => document.getElementById('successNote').style.display = 'none', 2000);
+        updateUI();
+    }
+
+    function updateUI() {
+        const hasData = soilData.length > 0;
+        const vals = soilData.map(d => d.val);
+        
+        const latest = hasData ? vals[vals.length-1] : "--";
+        const high = hasData ? Math.max(...vals) : "--";
+        const low = hasData ? Math.min(...vals) : "--";
+        const average = hasData ? (vals.reduce((a,b)=>a+b)/vals.length).toFixed(1) : "--";
+        
+        document.getElementById('currentVal').innerText = latest + (hasData ? "%" : "");
+        document.getElementById('highVal').innerText = high + (hasData ? "%" : "");
+        document.getElementById('lowVal').innerText = low + (hasData ? "%" : "");
+        document.getElementById('avgVal').innerText = average + (hasData ? "%" : "");
+        document.getElementById('plantNameDisplay').innerText = `(${currentProfile.toUpperCase()})`;
+
+        const statusEl = document.getElementById('statusLabel');
+        const predEl = document.getElementById('predictionText');
+        if(hasData) {
+            statusEl.innerText = latest < warningThreshold ? "THIRSTY" : "HEALTHY";
+            if(soilData.length > 2) {
+                const diff = latest - soilData[soilData.length-2].val;
+                if(diff < 0) predEl.innerText = `Drying out (approx. ${Math.abs(Math.round((latest - warningThreshold)/diff))} entries left)`;
+                else if(diff > 5) predEl.innerText = "Just Watered! 💧";
+                else predEl.innerText = "Level Stable";
+            }
+        }
+
+        [ ['currentCard', latest], ['avgCard', average] ].forEach(([id, value]) => {
+            const el = document.getElementById(id);
+            if (!hasData) return;
+            el.classList.remove('state-warning', 'state-optimal');
+            value < warningThreshold ? el.classList.add('state-warning') : el.classList.add('state-optimal');
+        });
+
+        myChart.data.labels = soilData.map(d => d.time);
+        myChart.data.datasets[0].data = soilData.map(d => d.val);
+        myChart.data.datasets[0].pointStyle = soilData.map(d => d.isWatering ? 'rectRot' : 'circle');
+        myChart.data.datasets[0].pointRadius = soilData.map(d => d.isWatering ? 8 : 4);
+        myChart.update();
+
+        const logBody = document.getElementById('logBody');
+        logBody.innerHTML = '';
+        [...soilData].reverse().forEach(d => {
+            const row = document.createElement('tr');
+            if(d.isWatering) row.className = 'row-watered';
+            row.innerHTML = `
+                <td>${d.date}</td>
+                <td>${d.time}</td>
+                <td>${d.val}%</td>
+                <td>${d.isWatering ? '💧 Watering' : '-'}</td>
+            `;
+            logBody.appendChild(row);
+        });
+    }
+
+    const ctx = document.getElementById('soilChart').getContext('2d');
+    const myChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'Moisture %',
+                data: [],
+                borderColor: '#141f0f',
+                backgroundColor: 'rgba(90, 138, 69, 0.2)',
+                fill: true,
+                tension: 0.4
+            }]
+        },
+        options: { 
+            responsive: true, maintainAspectRatio: false,
+            scales: { y: { min: 0, max: 100 } },
+            plugins: { legend: { display: false } }
+        }
+    });
+
+    function downloadLog() {
+        const content = "Date,Time,Value,Watered\n" + soilData.map(d => `${d.date},${d.time},${d.val},${d.isWatering}`).join("\n");
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([content], {type:'text/csv'}));
+        a.download = 'soil_log.csv';
+        a.click();
+    }
+</script>
+</body>
+</html>

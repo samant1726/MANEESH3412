@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartPark Pro | Admin Panel</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --bg: #0f172a; --card: #1e293b; --admin: #8b5cf6; --text: #f8fafc; --border: #334155; --success: #10b981; }
+        body { margin: 0; font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); }
+        .container { max-width: 1100px; margin: 0 auto; padding: 20px; }
+        .card { background: var(--card); padding: 20px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 20px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; background: rgba(0,0,0,0.2); border-radius: 8px; overflow: hidden; }
+        th, td { text-align: left; padding: 12px; border-bottom: 1px solid var(--border); }
+        th { background: var(--admin); color: white; }
+        .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-bottom: 20px; }
+        .stat { text-align: center; padding: 25px; border: 1px solid var(--admin); position: relative; overflow: hidden; }
+        .stat-val { font-size: 2.2rem; font-weight: 800; color: var(--admin); display: block; margin-top: 10px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header style="display:flex; justify-content: space-between; align-items: center; margin-bottom: 30px;">
+        <h1 style="color: var(--admin); margin:0;">🛡️ System Administrator</h1>
+        <div style="background: var(--success); padding: 5px 15px; border-radius: 20px; font-size: 0.8rem; font-weight: bold;">LIVE CONNECTION</div>
+    </header>
+    
+    <div class="stat-grid">
+        <div class="card stat">Total Revenue<span id="rev" class="stat-val">₹0</span></div>
+        <div class="card stat">Current Occupancy<span id="active" class="stat-val">0 / 12</span></div>
+        <div class="card stat">Registered Users<span id="users" class="stat-val">0</span></div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 20px;">
+        <div class="card">
+            <h3>👥 User Database</h3>
+            <table>
+                <thead><tr><th>User Name</th><th>Email</th><th>Total Revenue</th></tr></thead>
+                <tbody id="userList"></tbody>
+            </table>
+        </div>
+        <div class="card">
+            <h3>📊 Real-time Utilization</h3>
+            <div style="max-width: 300px; margin: 0 auto;">
+                <canvas id="occChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let myChart = null;
+
+    function refreshAdmin() {
+        const users = JSON.parse(localStorage.getItem('sp_users') || '{}');
+        const slots = JSON.parse(localStorage.getItem('sp_slots') || '{}');
+        let totalRev = 0;
+        let userCount = 0;
+        const list = document.getElementById('userList');
+        list.innerHTML = '';
+
+        Object.values(users).forEach(u => {
+            userCount++;
+            let spent = u.history.reduce((s, h) => s + h.fee, 0);
+            totalRev += spent;
+            list.innerHTML += `<tr><td>${u.name}</td><td>${u.email}</td><td style="color:var(--success); font-weight:bold;">₹${spent}</td></tr>`;
+        });
+
+        const occupiedCount = Object.keys(slots).length;
+        document.getElementById('rev').innerText = `₹${totalRev}`;
+        document.getElementById('active').innerText = `${occupiedCount} / 12`;
+        document.getElementById('users').innerText = userCount;
+        
+        updateChart(occupiedCount);
+    }
+
+    function updateChart(occupied) {
+        const ctx = document.getElementById('occChart').getContext('2d');
+        if(myChart) myChart.destroy();
+        myChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: ['Occupied', 'Empty'],
+                datasets: [{ 
+                    data: [occupied, 12 - occupied], 
+                    backgroundColor: ['#ef4444', '#10b981'],
+                    borderColor: '#1e293b',
+                    borderWidth: 5
+                }]
+            },
+            options: {
+                plugins: { legend: { position: 'bottom', labels: { color: '#f8fafc' } } }
+            }
+        });
+    }
+
+    // Listen for changes from other windows/tabs
+    window.addEventListener('storage', refreshAdmin);
+    
+    // Initial Load
+    refreshAdmin();
+</script>
+</body>
+</html>

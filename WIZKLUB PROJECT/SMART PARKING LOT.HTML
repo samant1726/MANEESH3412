@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>User Panel - Smart Parking System</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+:root{
+    --bg:#0f172a;
+    --card:#1e293b;
+    --accent:#38bdf8;
+    --success:#22c55e;
+    --danger:#ef4444;
+    --text:#f8fafc;
+    --gold:#fbbf24;
+}
+body{margin:0;font-family:Segoe UI, sans-serif;background:var(--bg);color:var(--text);}
+h1,h2,h3{margin:10px 0;}
+input,select{width:100%;padding:10px;margin:5px 0;border-radius:6px;border:1px solid #334155;background:#020617;color:white;}
+button{padding:10px 20px;margin:5px;border:none;border-radius:8px;font-weight:700;cursor:pointer;}
+button:hover{opacity:0.9;}
+.card{background:var(--card);padding:20px;border-radius:10px;margin:20px auto;max-width:500px;text-align:center;}
+.slot-map{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:10px;}
+.slot{height:80px;border-radius:10px;border:2px dashed #475569;display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:0.8rem;text-align:center;}
+.slot.free{border-color:var(--success);color:var(--success);}
+.slot.occupied{border-color:var(--accent);color:var(--accent);}
+.hidden{display:none;}
+.center{text-align:center;}
+.receipt-history{max-height:200px;overflow-y:auto;text-align:left;margin-top:10px;border-top:1px dashed #334155;padding-top:10px;}
+.receipt-history p{margin:5px 0;border-bottom:1px dashed #475569;padding-bottom:3px;}
+.payment-btn{background:var(--accent);color:#020617;width:48%;margin:1%;display:inline-block;}
+</style>
+</head>
+<body>
+
+<!-- LOGIN / REGISTER -->
+<div id="loginRegister" class="card">
+<h1>User Panel</h1>
+
+<div id="userRegisterDiv">
+<h3>Register</h3>
+<input id="regName" placeholder="Full Name">
+<input id="regPhone" placeholder="Phone Number (10 digits)">
+<input id="regEmail" placeholder="Email">
+<input id="regPass" type="password" placeholder="Password">
+<button style="background:var(--accent);color:#020617;" onclick="registerUser()">Register</button>
+<p id="regMsg" class="success hidden"></p>
+</div>
+
+<div style="margin-top:20px;">
+<h3>Login</h3>
+<input id="userEmail" placeholder="Email">
+<input id="userPass" type="password" placeholder="Password">
+<button style="background:var(--success);color:white;" onclick="loginUser()">Login</button>
+<p id="userError" class="danger hidden">Invalid login</p>
+</div>
+</div>
+
+<!-- DASHBOARD -->
+<div id="dashboard" class="hidden">
+<h1>User Dashboard</h1>
+<button onclick="logout()" style="background:var(--danger);color:white;margin-bottom:15px;">Logout</button>
+
+<!-- User Parking -->
+<div id="userParking" class="card">
+<h3>Park Your Vehicle</h3>
+<input id="plate" placeholder="Vehicle Number">
+<select id="slotSel"><option value="">Auto Slot</option></select>
+<button style="background:var(--accent);color:#020617;" onclick="parkVehicle()">Park Vehicle</button>
+</div>
+
+<!-- Ticket -->
+<div id="ticket" class="card hidden">
+<h3>Parking Ticket</h3>
+<p id="ticketContent"></p>
+<button style="background:var(--gold);color:#020617;" onclick="generateBill()">Exit & Pay</button>
+</div>
+
+<!-- Bill -->
+<div id="billCard" class="card hidden">
+<h3>Bill</h3>
+<p id="billContent"></p>
+<p>Select Payment Method:</p>
+<button class="payment-btn" onclick="payBill('UPI')">Pay via UPI</button>
+<button class="payment-btn" onclick="payBill('Card')">Pay via Card</button>
+</div>
+
+<!-- Receipt -->
+<div id="receiptCard" class="card hidden">
+<h3>Receipt</h3>
+<p id="receiptContent"></p>
+<button style="background:var(--accent);color:#020617;" onclick="printReceipt()">Print Receipt</button>
+</div>
+
+<!-- Receipt History -->
+<div id="historyCard" class="card hidden">
+<h3>Your Past Receipts</h3>
+<div class="receipt-history" id="receiptHistory"></div>
+</div>
+
+<!-- Slot Map -->
+<div class="card">
+<h3>Slot Map</h3>
+<div class="slot-map" id="slots"></div>
+</div>
+
+<script>
+// ==== GLOBALS ====
+let reservations = JSON.parse(localStorage.getItem("reservations") || "{}");
+let revenue = Number(localStorage.getItem("revenue") || 0);
+let users = JSON.parse(localStorage.getItem("users") || "{}");
+let currentUser = null;
+let currentSlot = null;
+
+// ==== USER REGISTER ====
+function registerUser(){
+    const name = document.getElementById("regName").value.trim();
+    const phone = document.getElementById("regPhone").value.trim();
+    const email = document.getElementById("regEmail").value.trim();
+    const pass = document.getElementById("regPass").value.trim();
+
+    if(!name||!phone||!email||!pass) return alert("Fill all fields");
+    if(!/^\d{10}$/.test(phone)) return alert("Phone must be exactly 10 digits");
+    if(users[email]) return alert("User already exists");
+
+    users[email] = {name, phone, email, pass, history:[], currentReservation:null};
+    localStorage.setItem("users", JSON.stringify(users));
+    const msg = document.getElementById("regMsg");
+    msg.classList.remove("hidden");
+    msg.innerText="Registered! You can login now.";
+}
+
+// ==== USER LOGIN ====
+function loginUser(){
+    const email = document.getElementById("userEmail").value.trim();
+    const pass = document.getElementById("userPass").value.trim();
+    if(users[email] && users[email].pass===pass){
+        currentUser = users[email];
+        openDashboard();
+    } else document.getElementById("userError").classList.remove("hidden");
+}
+
+// ==== OPEN DASHBOARD ====
+function openDashboard(){
+    document.getElementById("loginRegister").classList.add("hidden");
+    document.getElementById("dashboard").classList.remove("hidden");
+    document.getElementById("ticket").style.display = "none";
+    document.getElementById("billCard").style.display = "none";
+    document.getElementById("receiptCard").style.display = "none";
+    document.getElementById("historyCard").style.display = "block";
+    initDashboard();
+}
+
+// ==== LOGOUT ====
+function logout(){
+    currentUser = null;
+    document.getElementById("dashboard").classList.add("hidden");
+    document.getElementById("loginRegister").classList.remove("hidden");
+}
+
+// ==== INIT DASHBOARD ====
+const slotSelect = document.getElementById("slotSel");
+for(let i=1;i<=10;i++) slotSelect.innerHTML+=`<option>${i}</option>`;
+
+function initDashboard(){
+    renderSlots();
+    renderTicket();
+    renderHistory();
+}
+
+// ==== RENDER SLOTS ====
+function renderSlots(){
+    const map=document.getElementById("slots");
+    map.innerHTML="";
+    for(let i=1;i<=10;i++){
+        const d=document.createElement("div");
+        d.className="slot";
+        if(reservations[i]){
+            const r=reservations[i];
+            d.classList.add("occupied");
+            let ownerLabel = r.email===currentUser?.email?"(You)":"";
+            d.innerHTML=`<b>Slot ${i}</b><br>${r.car}<br>👤 ${r.owner} ${ownerLabel}<br>⏱ ${r.entry}`;
+        } else {
+            d.classList.add("free");
+            d.innerHTML=`<b>Slot ${i}</b><br>EMPTY`;
+        }
+        map.appendChild(d);
+    }
+}
+
+// ==== USER PARK VEHICLE ====
+function parkVehicle(){
+    if(currentUser.currentReservation){ alert("You already have a parked vehicle!"); return; }
+
+    const plate = document.getElementById("plate").value.trim().toUpperCase();
+    let slot = document.getElementById("slotSel").value;
+    if(!plate){ alert("Enter vehicle number"); return; }
+
+    if(!slot){
+        for(let i=1;i<=10;i++) if(!reservations[i]){slot=i;break;}
+    }
+    if(!slot || reservations[slot]){ alert("No slot available"); return; }
+
+    const now = new Date();
+    reservations[slot] = {owner:currentUser.name,email:currentUser.email,car:plate,entry:now.toLocaleTimeString(),stamp:now.getTime()};
+    localStorage.setItem("reservations", JSON.stringify(reservations));
+
+    currentUser.currentReservation = {slot,car:plate,entry:now.toLocaleTimeString(),stamp:now.getTime()};
+    users[currentUser.email] = currentUser;
+    localStorage.setItem("users", JSON.stringify(users));
+
+    currentSlot = slot;
+    renderSlots();
+    renderTicket();
+}
+
+// ==== RENDER TICKET ====
+function renderTicket(){
+    const ticket = document.getElementById("ticket");
+    const content = document.getElementById("ticketContent");
+    if(currentUser.currentReservation){
+        const r = currentUser.currentReservation;
+        content.innerHTML=`<b>Owner:</b> ${currentUser.name}<br>
+        <b>Vehicle:</b> ${r.car}<br>
+        <b>Slot:</b> ${r.slot}<br>
+        <b>Entry Time:</b> ${r.entry}<br>
+        <b>Booking Confirmed!</b>`;
+        ticket.style.display="block";
+    } else ticket.style.display="none";
+}
+
+// ==== GENERATE BILL ====
+function generateBill(){
+    if(!currentUser.currentReservation){ alert("No vehicle parked"); return; }
+    const r = currentUser.currentReservation;
+    const now = new Date();
+    const seconds = Math.floor((Date.now()-r.stamp)/1000);
+    const FREE_SECONDS = 30;
+    const RATE_PER_BLOCK = 5;
+    const BLOCK_SECONDS = 10;
+    let fee = 0;
+    if(seconds>FREE_SECONDS){
+        const chargeable = seconds-FREE_SECONDS;
+        fee = Math.ceil(chargeable/BLOCK_SECONDS)*RATE_PER_BLOCK;
+    }
+    document.getElementById("billContent").innerHTML = `<b>Owner:</b> ${currentUser.name}<br>
+    <b>Vehicle:</b> ${r.car}<br>
+    <b>Slot:</b> ${r.slot}<br>
+    <b>Duration:</b> ${seconds}s<br>
+    <b>Fee:</b> ₹${fee}`;
+    document.getElementById("billCard").style.display="block";
+}
+
+// ==== PAY BILL & GENERATE RECEIPT ====
+function payBill(method){
+    if(!currentUser.currentReservation){ alert("No vehicle parked"); return; }
+    const r = currentUser.currentReservation;
+    const now = new Date();
+    const seconds = Math.floor((Date.now()-r.stamp)/1000);
+    const FREE_SECONDS = 30;
+    const RATE_PER_BLOCK = 5;
+    const BLOCK_SECONDS = 10;
+    let fee = 0;
+    if(seconds>FREE_SECONDS){
+        const chargeable = seconds-FREE_SECONDS;
+        fee = Math.ceil(chargeable/BLOCK_SECONDS)*RATE_PER_BLOCK;
+    }
+
+    revenue += fee;
+    localStorage.setItem("revenue",revenue);
+
+    // Generate receipt
+    const receiptHTML = `<b>Owner:</b> ${currentUser.name}<br>
+<b>Vehicle:</b> ${r.car}<br>
+<b>Slot:</b> ${r.slot}<br>
+<b>Entry Time:</b> ${r.entry}<br>
+<b>Exit Time:</b> ${now.toLocaleTimeString()}<br>
+<b>Duration:</b> ${seconds}s<br>
+<b>Fee Paid:</b> ₹${fee}<br>
+<b>Payment Method:</b> ${method}<br>
+<b>Thank You!</b>`;
+    document.getElementById("receiptContent").innerHTML = receiptHTML;
+    document.getElementById("receiptCard").style.display = "block";
+
+    // Save receipt
+    currentUser.history.push({time:new Date().toLocaleString(), content:receiptHTML});
+    users[currentUser.email] = currentUser;
+    localStorage.setItem("users", JSON.stringify(users));
+    renderHistory();
+
+    // Clear reservation
+    const slot = r.slot;
+    delete reservations[slot];
+    localStorage.setItem("reservations", JSON.stringify(reservations));
+    currentUser.currentReservation = null;
+    users[currentUser.email] = currentUser;
+    localStorage.setItem("users", JSON.stringify(users));
+
+    document.getElementById("billCard").style.display="none";
+    renderSlots();
+    renderTicket();
+}
+
+// ==== PRINT RECEIPT ====
+function printReceipt(){
+    const receiptContent = document.getElementById("receiptContent").innerHTML;
+    const newWin = window.open("", "", "width=400,height=600");
+    newWin.document.write("<html><head><title>Receipt</title></head><body>");
+    newWin.document.write("<h2>Smart Parking Receipt</h2>");
+    newWin.document.write(receiptContent);
+    newWin.document.write("</body></html>");
+    newWin.document.close();
+    newWin.print();
+}
+
+// ==== RENDER RECEIPT HISTORY ====
+function renderHistory(){
+    const historyDiv = document.getElementById("receiptHistory");
+    historyDiv.innerHTML = "";
+    if(currentUser.history.length===0){
+        historyDiv.innerHTML="<p>No past receipts</p>";
+        return;
+    }
+    currentUser.history.slice().reverse().forEach((r,i)=>{
+        const p = document.createElement("p");
+        p.innerHTML = `<b>Receipt ${i+1}:</b><br>${r.content}`;
+        historyDiv.appendChild(p);
+    });
+}
+</script>
+</body>
+</html>
